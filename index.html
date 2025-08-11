@@ -61,6 +61,15 @@
             display: block;
         }
 
+        img[data-src] {
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        img.lazy-loaded {
+            opacity: 1;
+        }
+
         .btn {
             display: inline-block;
             padding: 14px 32px;
@@ -805,7 +814,6 @@
             border-radius: 10px;
             margin-bottom: 20px;
             box-shadow: var(--box-shadow);
-            cursor: pointer;
         }
 
         .thumbnail-container {
@@ -824,7 +832,7 @@
             border: 1px solid rgba(0, 0, 0, 0.1);
         }
 
-        .product-thumbnail:hover {
+        .product-thumbnail:hover, .product-thumbnail.active {
             transform: scale(1.1);
             border-color: var(--primary-color);
         }
@@ -990,62 +998,6 @@
             width: 100px;
             height: 3px;
             background: linear-gradient(to right, transparent, var(--primary-color), transparent);
-        }
-
-        /* Fullscreen Image Modal */
-        .fullscreen-image-modal {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0,0,0,0.9);
-            z-index: 9999;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            opacity: 0;
-            visibility: hidden;
-            transition: var(--transition);
-        }
-
-        .fullscreen-image-modal.active {
-            opacity: 1;
-            visibility: visible;
-        }
-
-        .fullscreen-image-content {
-            position: relative;
-            max-width: 90%;
-            max-height: 90%;
-        }
-
-        .fullscreen-image {
-            max-width: 100%;
-            max-height: 90vh;
-            object-fit: contain;
-            cursor: zoom-in;
-            transition: transform 0.2s ease;
-        }
-
-        .fullscreen-image.zoomed {
-            cursor: grab;
-            transform: scale(1.5);
-        }
-
-        .close-fullscreen {
-            position: absolute;
-            top: -40px;
-            right: 0;
-            color: white;
-            font-size: 2rem;
-            cursor: pointer;
-            transition: var(--transition);
-        }
-
-        .close-fullscreen:hover {
-            color: var(--primary-color);
-            transform: rotate(90deg);
         }
 
         /* Image Carousel */
@@ -1653,16 +1605,6 @@
         </div>
     </div>
 
-    <!-- Fullscreen Image Modal -->
-    <div class="fullscreen-image-modal" id="fullscreenImageModal">
-        <div class="fullscreen-image-content">
-            <div class="close-fullscreen" id="closeFullscreen">
-                <i class="fas fa-times"></i>
-            </div>
-            <img src="" alt="Fullscreen Image" class="fullscreen-image" id="fullscreenImage">
-        </div>
-    </div>
-
     <!-- User Orders Panel -->
     <div class="cart-panel" id="userOrdersPanel">
         <div class="cart-header">
@@ -1796,6 +1738,33 @@
         // Initialize Firebase
         firebase.initializeApp(firebaseConfig);
         const database = firebase.database();
+
+        // Lazy loading functionality
+        const lazyLoad = {
+            init: function() {
+                this.observer = new IntersectionObserver((entries, observer) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            const img = entry.target;
+                            const src = img.getAttribute('data-src');
+                            
+                            if (src) {
+                                img.src = src;
+                                img.classList.add('lazy-loaded');
+                                observer.unobserve(img);
+                            }
+                        }
+                    });
+                }, {
+                    rootMargin: '200px',
+                    threshold: 0.01
+                });
+            },
+            
+            observe: function(img) {
+                this.observer.observe(img);
+            }
+        };
 
         // Cart functionality
         const cart = {
@@ -1949,90 +1918,6 @@
                 this.updateCartUI();
             }
         };
-
-        // Fullscreen Image Functionality
-        let isDraggingImage = false;
-        let startX, startY, scrollLeft, scrollTop;
-        
-        function setupFullscreenImage() {
-            const fullscreenModal = document.getElementById('fullscreenImageModal');
-            const fullscreenImage = document.getElementById('fullscreenImage');
-            const closeFullscreen = document.getElementById('closeFullscreen');
-            
-            // Open fullscreen image when clicking on product images
-            document.addEventListener('click', function(e) {
-                if (e.target.classList.contains('main-product-image') || 
-                    e.target.classList.contains('product-thumbnail') ||
-                    e.target.classList.contains('product-image') ||
-                    e.target.classList.contains('recommended-product-image')) {
-                    
-                    fullscreenImage.src = e.target.src;
-                    fullscreenModal.classList.add('active');
-                    document.body.style.overflow = 'hidden';
-                    fullscreenImage.classList.remove('zoomed');
-                }
-            });
-            
-            // Zoom in/out on click
-            fullscreenImage.addEventListener('click', function(e) {
-                if (e.target === fullscreenImage) {
-                    fullscreenImage.classList.toggle('zoomed');
-                    if (fullscreenImage.classList.contains('zoomed')) {
-                        fullscreenImage.style.cursor = 'grab';
-                    } else {
-                        fullscreenImage.style.cursor = 'zoom-in';
-                    }
-                }
-            });
-            
-            // Drag zoomed image
-            fullscreenImage.addEventListener('mousedown', function(e) {
-                if (fullscreenImage.classList.contains('zoomed')) {
-                    isDraggingImage = true;
-                    startX = e.pageX - fullscreenImage.offsetLeft;
-                    startY = e.pageY - fullscreenImage.offsetTop;
-                    scrollLeft = fullscreenImage.scrollLeft;
-                    scrollTop = fullscreenImage.scrollTop;
-                    fullscreenImage.style.cursor = 'grabbing';
-                    e.preventDefault();
-                }
-            });
-            
-            document.addEventListener('mousemove', function(e) {
-                if (!isDraggingImage) return;
-                if (fullscreenImage.classList.contains('zoomed')) {
-                    const x = e.pageX - fullscreenImage.offsetLeft;
-                    const y = e.pageY - fullscreenImage.offsetTop;
-                    const walkX = (x - startX) * 2;
-                    const walkY = (y - startY) * 2;
-                    fullscreenImage.scrollLeft = scrollLeft - walkX;
-                    fullscreenImage.scrollTop = scrollTop - walkY;
-                }
-            });
-            
-            document.addEventListener('mouseup', function() {
-                isDraggingImage = false;
-                if (fullscreenImage.classList.contains('zoomed')) {
-                    fullscreenImage.style.cursor = 'grab';
-                }
-            });
-            
-            // Close fullscreen image
-            closeFullscreen.addEventListener('click', function() {
-                fullscreenModal.classList.remove('active');
-                document.body.style.overflow = 'auto';
-                fullscreenImage.classList.remove('zoomed');
-            });
-            
-            // Close when clicking outside image
-            fullscreenModal.addEventListener('click', function(e) {
-                if (e.target === fullscreenModal) {
-                    fullscreenModal.classList.remove('active');
-                    document.body.style.overflow = 'auto';
-                    fullscreenImage.classList.remove('zoomed');
-                }
-            });
-        }
 
         // Image Carousel Functionality
         function setupImageCarousel(images) {
@@ -2189,7 +2074,7 @@
                         const encodedMessage = encodeURIComponent(whatsappMessage);
                         
                         // Open WhatsApp with order details
-                        window.open(`https://wa.me/01156823048?text=${encodedMessage}`, '_blank');
+                        window.open(`https://wa.me/201270815897?text=${encodedMessage}`, '_blank');
                         
                         // Close modals and clear cart
                         checkoutModal.classList.remove('active');
@@ -2216,11 +2101,11 @@
             currentProductId: null,
             
             init: function() {
+                // Initialize lazy loading
+                lazyLoad.init();
+                
                 // Initialize cart
                 cart.init();
-                
-                // Setup fullscreen images
-                setupFullscreenImage();
                 
                 // Setup checkout
                 setupCheckout();
@@ -2308,13 +2193,23 @@
                 
                 const collectionCard = document.createElement('div');
                 collectionCard.className = 'collection-card';
-                collectionCard.innerHTML = `
-                    <img src="${category.imageUrl}" alt="${category.name}" class="collection-img">
-                    <div class="collection-overlay">
-                        <h3 class="collection-title">${category.name}</h3>
-                        <p class="collection-desc">${category.description}</p>
-                    </div>
+                
+                // Create image element with lazy loading
+                const img = document.createElement('img');
+                img.className = 'collection-img';
+                img.alt = category.name;
+                img.setAttribute('data-src', category.imageUrl);
+                lazyLoad.observe(img);
+                
+                const overlay = document.createElement('div');
+                overlay.className = 'collection-overlay';
+                overlay.innerHTML = `
+                    <h3 class="collection-title">${category.name}</h3>
+                    <p class="collection-desc">${category.description}</p>
                 `;
+                
+                collectionCard.appendChild(img);
+                collectionCard.appendChild(overlay);
                 
                 // Add click event to navigate to category
                 collectionCard.addEventListener('click', () => {
@@ -2370,10 +2265,20 @@
                 
                 const productCard = document.createElement('div');
                 productCard.className = 'product-card';
+                
+                // Create image container with lazy loading
+                const imageContainer = document.createElement('div');
+                imageContainer.className = 'product-image-container';
+                
+                const img = document.createElement('img');
+                img.className = 'product-image';
+                img.alt = product.title;
+                img.setAttribute('data-src', product.imageUrl);
+                lazyLoad.observe(img);
+                
+                imageContainer.appendChild(img);
+                
                 productCard.innerHTML = `
-                    <div class="product-image-container">
-                        <img src="${product.imageUrl}" alt="${product.title}" class="product-image">
-                    </div>
                     <h3 class="product-title">${product.title}</h3>
                     <div class="product-price">${product.price}</div>
                     <div class="product-actions">
@@ -2381,6 +2286,9 @@
                         <button class="add-to-cart-btn">Add to Cart</button>
                     </div>
                 `;
+                
+                // Insert image container at the beginning
+                productCard.insertBefore(imageContainer, productCard.firstChild);
                 
                 // Add click event to product card to view details
                 productCard.addEventListener('click', (e) => {
@@ -2402,7 +2310,11 @@
                         price: product.price,
                         imageUrl: product.imageUrl
                     });
-                    alert('Added to cart!');
+                    
+                    // Directly open checkout modal for "Buy Now"
+                    document.getElementById('cartPanel').classList.remove('active');
+                    document.getElementById('checkoutModal').classList.add('active');
+                    document.body.style.overflow = 'hidden';
                 });
                 
                 addToCartBtn.addEventListener('click', (e) => {
@@ -2413,7 +2325,10 @@
                         price: product.price,
                         imageUrl: product.imageUrl
                     });
-                    alert('Added to cart!');
+                    
+                    // Show cart panel for "Add to Cart"
+                    document.getElementById('cartPanel').classList.add('active');
+                    document.body.style.overflow = 'hidden';
                 });
                 
                 productsGrid.appendChild(productCard);
@@ -2430,8 +2345,15 @@
                         // Get all images for this product
                         const images = product.imageUrls || [product.imageUrl];
                         
-                        // Create carousel for main images
-                        const carousel = setupImageCarousel(images);
+                        // Create product images container
+                        const productImages = document.createElement('div');
+                        productImages.className = 'product-images';
+                        
+                        // Create main product image
+                        const mainImage = document.createElement('img');
+                        mainImage.className = 'main-product-image';
+                        mainImage.alt = product.title;
+                        mainImage.src = images[0];
                         
                         // Create thumbnails container
                         const thumbnailsContainer = document.createElement('div');
@@ -2441,10 +2363,26 @@
                             const thumbnail = document.createElement('img');
                             thumbnail.src = img;
                             thumbnail.alt = product.title;
-                            thumbnail.className = 'product-thumbnail';
+                            thumbnail.className = `product-thumbnail ${index === 0 ? 'active' : ''}`;
                             thumbnail.dataset.index = index;
                             thumbnailsContainer.appendChild(thumbnail);
+                            
+                            // Add click event to change main image
+                            thumbnail.addEventListener('click', () => {
+                                // Update main image
+                                mainImage.src = img;
+                                
+                                // Update active thumbnail
+                                document.querySelectorAll('.product-thumbnail').forEach(t => {
+                                    t.classList.remove('active');
+                                });
+                                thumbnail.classList.add('active');
+                            });
                         });
+                        
+                        // Add images to container
+                        productImages.appendChild(mainImage);
+                        productImages.appendChild(thumbnailsContainer);
                         
                         // Create product info section
                         const productInfo = document.createElement('div');
@@ -2470,7 +2408,10 @@
                                 price: product.price,
                                 imageUrl: images[0] // Use first image for cart
                             });
-                            alert('Added to cart!');
+                            
+                            // Directly open checkout modal for "Buy Now"
+                            document.getElementById('checkoutModal').classList.add('active');
+                            document.body.style.overflow = 'hidden';
                         });
                         
                         addToCartBtn.addEventListener('click', () => {
@@ -2480,35 +2421,15 @@
                                 price: product.price,
                                 imageUrl: images[0] // Use first image for cart
                             });
-                            alert('Added to cart!');
+                            
+                            // Show cart panel for "Add to Cart"
+                            document.getElementById('cartPanel').classList.add('active');
+                            document.body.style.overflow = 'hidden';
                         });
-                        
-                        // Create product images container
-                        const productImages = document.createElement('div');
-                        productImages.className = 'product-images';
-                        productImages.appendChild(carousel);
-                        productImages.appendChild(thumbnailsContainer);
                         
                         // Add everything to the container
                         productDetailContainer.appendChild(productImages);
                         productDetailContainer.appendChild(productInfo);
-                        
-                        // Add click events to thumbnails
-                        const thumbnails = thumbnailsContainer.querySelectorAll('.product-thumbnail');
-                        const carouselImages = carousel.querySelectorAll('.carousel-image');
-                        
-                        thumbnails.forEach(thumb => {
-                            thumb.addEventListener('click', () => {
-                                const index = thumb.dataset.index;
-                                carouselImages.forEach(img => img.classList.remove('active'));
-                                carouselImages[index].classList.add('active');
-                                
-                                // Update active dot
-                                const dots = carousel.querySelectorAll('.carousel-dot');
-                                dots.forEach(dot => dot.classList.remove('active'));
-                                dots[index].classList.add('active');
-                            });
-                        });
                         
                         // Load recommended products
                         this.loadRecommendedProducts(product.category, productId);
@@ -2598,13 +2519,26 @@
                 
                 const productCard = document.createElement('div');
                 productCard.className = 'recommended-product-card';
+                
+                // Create image container with lazy loading
+                const imageContainer = document.createElement('div');
+                imageContainer.className = 'recommended-product-image-container';
+                
+                const img = document.createElement('img');
+                img.className = 'recommended-product-image';
+                img.alt = product.title;
+                img.setAttribute('data-src', product.imageUrl);
+                lazyLoad.observe(img);
+                
+                imageContainer.appendChild(img);
+                
                 productCard.innerHTML = `
-                    <div class="recommended-product-image-container">
-                        <img src="${product.imageUrl}" alt="${product.title}" class="recommended-product-image">
-                    </div>
                     <h3 class="recommended-product-title">${product.title}</h3>
                     <div class="recommended-product-price">${product.price}</div>
                 `;
+                
+                // Insert image container at the beginning
+                productCard.insertBefore(imageContainer, productCard.firstChild);
                 
                 // Add click event to product card to view details
                 productCard.addEventListener('click', () => {
